@@ -1,0 +1,247 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ========== Hospital & Settings ==========
+
+model Hospital {
+  id          String   @id @default(cuid())
+  name        String   @default("My Hospital")
+  address     String?
+  phone       String?
+  email       String?
+  logo        String?
+  registrationNumber String?
+  gstNumber   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Setting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+  type  String @default("string")
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  doctors   Doctor[]
+  opdVisits OPDVisit[]
+}
+
+// ========== Users & Auth ==========
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  name      String
+  role      String   @default("receptionist") // super_admin, receptionist, doctor
+  isActive  Boolean  @default(true)
+  doctorId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  doctor    Doctor?  @relation(fields: [doctorId], references: [id])
+}
+
+// ========== Doctors ==========
+
+model Doctor {
+  id               String   @id @default(cuid())
+  name             String
+  qualification    String?
+  departmentId     String?
+  registrationNumber String?
+  consultationFee  Float    @default(0)
+  availableDays    String   @default("1,2,3,4,5,6") // comma-separated: 1=Mon, 7=Sun
+  mobileNumber     String?
+  email            String?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  department       Department? @relation(fields: [departmentId], references: [id])
+  opdVisits        OPDVisit[]
+  appointments     Appointment[]
+  prescriptions    Prescription[]
+  users            User[]
+}
+
+// ========== Patients ==========
+
+model Patient {
+  id              String   @id @default(cuid())
+  uhid            String   @unique
+  name            String
+  age             Int?
+  dateOfBirth     DateTime?
+  gender          String   @default("male")
+  mobileNumber    String?
+  address         String?
+  bloodGroup      String?
+  aadhaarNumber   String?
+  emergencyContact String?
+  emergencyName   String?
+  photo           String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  opdVisits       OPDVisit[]
+  appointments    Appointment[]
+  followUps       FollowUp[]
+}
+
+// ========== OPD Visits ==========
+
+model OPDVisit {
+  id              String   @id @default(cuid())
+  opdNumber       String
+  patientId       String
+  doctorId        String
+  departmentId    String?
+  visitDate       DateTime @default(now())
+  tokenNumber     Int?
+  chiefComplaint  String?
+  diagnosis       String?
+  clinicalNotes   String?
+  followUpDate    DateTime?
+  status          String   @default("waiting") // waiting, in_consultation, completed
+  consultationFee Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  doctor          Doctor   @relation(fields: [doctorId], references: [id])
+  department      Department? @relation(fields: [departmentId], references: [id])
+  prescriptions   Prescription[]
+  vitalSigns      VitalSign[]
+  bills           Bill[]
+  followUps       FollowUp[]
+  appointments    Appointment[]
+}
+
+// ========== Appointments ==========
+
+model Appointment {
+  id            String   @id @default(cuid())
+  patientId     String
+  doctorId      String
+  appointmentDate DateTime
+  appointmentTime String
+  notes         String?
+  status        String   @default("scheduled") // scheduled, arrived, completed, cancelled, converted
+  opdVisitId    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  patient       Patient  @relation(fields: [patientId], references: [id])
+  doctor        Doctor   @relation(fields: [doctorId], references: [id])
+  opdVisit      OPDVisit? @relation(fields: [opdVisitId], references: [id])
+}
+
+// ========== Prescriptions ==========
+
+model Prescription {
+  id              String   @id @default(cuid())
+  visitId         String
+  symptoms        String?
+  diagnosis       String?
+  advice          String?
+  lifestyleAdvice String?
+  specialInstructions String?
+  followUpDate    DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  visit           OPDVisit @relation(fields: [visitId], references: [id])
+  doctor          Doctor   @relation(fields: [doctorId], references: [id])
+  doctorId        String
+  medicines       PrescriptionMedicine[]
+}
+
+model PrescriptionMedicine {
+  id            String   @id @default(cuid())
+  prescriptionId String
+  medicineName  String
+  morning       Boolean  @default(false)
+  afternoon     Boolean  @default(false)
+  night         Boolean  @default(false)
+  beforeFood    Boolean  @default(true)
+  days          Int      @default(1)
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  prescription  Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+}
+
+// ========== Vital Signs ==========
+
+model VitalSign {
+  id           String   @id @default(cuid())
+  visitId      String
+  height       Float?
+  weight       Float?
+  bmi          Float?
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  pulseRate    Int?
+  temperature  Float?
+  spo2         Int?
+  bloodSugar   Float?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  visit        OPDVisit @relation(fields: [visitId], references: [id])
+}
+
+// ========== Billing ==========
+
+model Bill {
+  id               String   @id @default(cuid())
+  billNumber       String   @unique
+  visitId          String
+  registrationFee  Float    @default(0)
+  consultationFee  Float    @default(0)
+  otherCharges     Float    @default(0)
+  discountType     String?  // flat, percentage
+  discountValue    Float    @default(0)
+  totalAmount      Float
+  paidAmount       Float    @default(0)
+  status           String   @default("pending") // pending, paid, partial
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  visit            OPDVisit @relation(fields: [visitId], references: [id])
+  payments         Payment[]
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  billId      String
+  amount      Float
+  mode        String   @default("cash") // cash, upi, card
+  referenceNumber String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  bill        Bill     @relation(fields: [billId], references: [id])
+}
+
+// ========== Follow-ups ==========
+
+model FollowUp {
+  id          String   @id @default(cuid())
+  visitId     String
+  patientId   String
+  dueDate     DateTime
+  notes       String?
+  status      String   @default("pending") // pending, completed, missed
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  visit       OPDVisit @relation(fields: [visitId], references: [id])
+  patient     Patient  @relation(fields: [patientId], references: [id])
+}
